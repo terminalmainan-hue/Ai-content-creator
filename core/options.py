@@ -1,0 +1,72 @@
+"""Semua pilihan yang tampil di menu. Ubah di sini untuk menambah opsi."""
+
+TEXT_MODEL = "gemini-3.8-flash"
+TTS_MODELS = {
+    "Kualitas terbaik": "gemini-3.8-flash-tts",
+    "Lebih cepat dan hemat": "gemini-3.8-flash-lite-tts",
+}
+
+# label -> (nama bahasa untuk AI, batas laju bicara)
+_WORDS = "2.2 words per second"
+LANGUAGES = {
+    "Indonesia": ("Indonesian", _WORDS),
+    "Jawa": ("Javanese", _WORDS),
+    "Bali": ("Balinese", _WORDS),
+    "Bugis": ("Buginese", _WORDS),
+    "Melayu": ("Standard Malay", _WORDS),
+    "Inggris": ("English", "2.4 words per second"),
+    "Arab": ("Modern Standard Arabic", "1.9 words per second"),
+    "Mandarin": ("Mandarin Chinese (simplified)", "4 characters per second"),
+    "Jepang": ("Japanese", "6 characters per second"),
+    "Korea": ("Korean", "4.5 syllables per second"),
+    "Hindi": ("Hindi", _WORDS),
+    "Vietnam": ("Vietnamese", "3 words per second"),
+    "Filipino": ("Filipino", _WORDS),
+    "Spanyol": ("Spanish", "2.5 words per second"),
+    "Portugis": ("Portuguese", "2.4 words per second"),
+    "Prancis": ("French", "2.5 words per second"),
+    "Jerman": ("German", "2 words per second"),
+    "Turki": ("Turkish", "1.9 words per second"),
+}
+
+VOICES = {
+    "Perempuan": {
+        "Sulafat": "hangat", "Kore": "tegas", "Leda": "muda",
+        "Aoede": "ringan", "Zephyr": "cerah", "Autonoe": "cerah",
+        "Callirrhoe": "santai", "Despina": "halus", "Erinome": "jernih",
+        "Laomedeia": "bersemangat", "Achernar": "lembut", "Gacrux": "dewasa",
+        "Pulcherrima": "lugas", "Vindemiatrix": "lembut dan tenang",
+    },
+    "Laki-laki": {
+        "Charon": "informatif", "Puck": "ceria", "Orus": "tegas",
+        "Fenrir": "menggebu", "Enceladus": "berdesah", "Iapetus": "jernih",
+        "Umbriel": "santai", "Algieba": "halus", "Algenib": "serak",
+        "Rasalgethi": "informatif", "Alnilam": "tegas", "Schedar": "datar dan stabil",
+        "Achird": "ramah", "Zubenelgenubi": "kasual", "Sadachbia": "lincah",
+        "Sadaltager": "berwawasan",
+    },
+}
+
+# Petunjuk gaya dikirim terpisah dari naskah, jadi tidak ikut dibacakan.
+TONES = {
+    "Natural": "",
+    "Ceria dan energik": "cheerful, energetic",
+    "Hangat dan ramah": "warm, friendly",
+    "Profesional": "confident, professional, clear",
+    "Persuasif (jualan)": "persuasive, enthusiastic",
+    "Tenang": "calm, relaxed, soft",
+    "Dramatis (bercerita)": "dramatic, suspenseful storytelling",
+    "Lucu": "playful, humorous",
+    "Inspiratif": "inspiring, heartfelt",
+    "Dokumenter": "measured, authoritative documentary narration",
+}
+
+CONTENT_TYPES = [
+    "Promosi produk", "Edukasi", "Bercerita", "Review", "Tutorial",
+    "Berita / informasi", "Wisata / vlog", "Motivasi",
+]
+
+SIZES = {
+    ("9:16", "720p"): (720, 1280), ("9:16", "1080p"): (1080, 1920),
+    ("16:9", "720p"): (1280, 720), ("16:9", "1080p"): (1920, 1080),
+}
