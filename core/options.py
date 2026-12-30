@@ -81,3 +81,11 @@ PARTS = [
     ("Closing", "Kesimpulan dan ajakan", "closing: wrap up and give a clear call to action"),
 ]
 MAX_VIDEOS = 10  # batas video per permintaan Gemini
+
+# Transisi antaradegan: nama di menu -> efek ffmpeg xfade (kosong = potong langsung)
+TRANSITIONS = {
+    "Halus (larut)": "fade",
+    "Geser lembut": "smoothleft",
+    "Lewat hitam": "fadeblack",
+    "Tanpa transisi": "",
+}

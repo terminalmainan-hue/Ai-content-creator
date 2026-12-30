@@ -124,20 +124,25 @@ def _frame_filter(w, h, fit) -> str:
 
 
 def render_scene(*, idx, kind, path, start, end, audio, narration, workdir, size, fit,
-                 subtitles, image_seconds, speed=1.0) -> dict:
-    """Render satu adegan. Panjang akhir mengikuti suara, klip, dan batas natural."""
+                 subtitles, image_seconds, speed=1.0, overlap=0.0) -> dict:
+    """Render satu adegan. Panjang akhir mengikuti suara, klip, dan batas natural.
+
+    overlap: lama transisi ke adegan berikutnya. Adegan diperpanjang sebesar itu
+    supaya narasi selesai sebelum transisi dan tidak bertumpuk.
+    """
+    tail = TAIL + overlap
     w, h = size
     voice = duration(audio) if audio else 0.0
     tempo = speed
     if kind == "image":
-        total = max(voice / tempo + LEAD + TAIL, 2.0) if audio else float(image_seconds)
+        total = max(voice / tempo + LEAD + tail, 2.0) if audio else image_seconds + overlap
         slow = 1.0
     else:
         clip = max(end - start, 0.2)
         room = max(clip - LEAD - TAIL, 0.2)
         if audio and voice / tempo > room:
             tempo = min(max(voice / room, speed), max(MAX_TEMPO, speed))
-        need = voice / tempo + LEAD + TAIL if audio else clip
+        need = voice / tempo + LEAD + tail if audio else clip
         total = max(clip, need)
         slow = min(total / clip, MAX_SLOW)
     frames = max(1, round(total * FPS))
@@ -178,7 +183,7 @@ def render_scene(*, idx, kind, path, start, end, audio, narration, workdir, size
             "-c:a", "aac", "-b:a", "160k", "-ar", 48000, "-ac", 2,
             "-movflags", "+faststart", out, cwd=workdir)
     return {"path": os.path.join(workdir, out), "duration": total, "cues": items,
-            "frozen": max(0.0, total - (end - start) * slow) if kind == "video" else 0.0}
+            "frozen": max(0.0, total - overlap - (end - start) * slow) if kind == "video" else 0.0}
 
 
 def join(paths: list[str], out: str, workdir: str) -> str:
@@ -189,14 +194,32 @@ def join(paths: list[str], out: str, workdir: str) -> str:
     return out
 
 
+def join_smooth(paths: list[str], out: str, workdir: str, seconds: float, effect: str) -> str:
+    """Gabung dengan transisi. Adegan disambung satu per satu supaya hemat memori."""
+    current = paths[0]
+    for i, nxt in enumerate(paths[1:], 1):
+        at = max(0.0, duration(current) - seconds)
+        step = os.path.join(workdir, f"gabung_{i % 2}.mp4") if i < len(paths) - 1 else out
+        _ffmpeg("-i", current, "-i", nxt, "-filter_complex",
+                f"[0:v]settb=AVTB,fps={FPS}[a];[1:v]settb=AVTB,fps={FPS}[b];"
+                f"[a][b]xfade=transition={effect}:duration={seconds:.3f}:offset={at:.3f},format=yuv420p[v];"
+                f"[0:a][1:a]acrossfade=d={seconds:.3f}:c1=tri:c2=tri[s]",
+                "-map", "[v]", "-map", "[s]", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", 20 if step == out else 14, "-c:a", "aac", "-b:a", "192k",
+                "-movflags", "+faststart", step)
+        current = step
+    return out
+
+
 def add_music(src: str, music: str, volume: float, out: str) -> str:
     """Musik diputar berulang dan mengecil otomatis saat narator bicara."""
     d = duration(src)
     _ffmpeg("-i", src, "-stream_loop", -1, "-i", music, "-filter_complex",
-            f"[0:a]asplit[v1][v2];[1:a]aresample=48000,volume={volume:.2f}[m];"
+            f"[0:a]asplit[v1][v2];[1:a]aresample=48000,volume={volume:.2f},"
+            f"afade=t=in:d=0.8[m];"
             f"[m][v1]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[d];"
             f"[v2][d]amix=inputs=2:duration=first:normalize=0,"
-            f"afade=t=out:st={max(0, d - 1.2):.2f}:d=1.2,alimiter=limit=0.95[a]",
+            f"afade=t=out:st={max(0, d - 1.5):.2f}:d=1.5,alimiter=limit=0.95[a]",
             "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
             "-t", f"{d:.3f}", "-movflags", "+faststart", out)
     return out
