@@ -71,3 +71,13 @@ SIZES = {
     ("9:16", "720p"): (720, 1280), ("9:16", "1080p"): (1080, 1920),
     ("16:9", "720p"): (1280, 720), ("16:9", "1080p"): (1920, 1080),
 }
+
+# Susunan 5 bagian: (nama di menu, petunjuk singkat, tugas untuk AI)
+PARTS = [
+    ("Opening", "Pembuka yang memancing perhatian", "opening: a strong hook in the first words"),
+    ("Pengenalan", "Perkenalkan topik, produk, atau masalah", "introduction: present the topic, product or problem"),
+    ("Isi utama", "Bagian terpenting video", "main content: the key point or demonstration"),
+    ("Manfaat", "Keunggulan, hasil, atau bukti", "benefit: why it matters to the viewer, only from what is visible or in the notes"),
+    ("Closing", "Kesimpulan dan ajakan", "closing: wrap up and give a clear call to action"),
+]
+MAX_VIDEOS = 10  # batas video per permintaan Gemini

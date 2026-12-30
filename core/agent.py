@@ -124,7 +124,22 @@ def _upload_video(client, path: str, label: str, say):
     return f
 
 
-def _prompt(language, rate, content_type, tone, brief, image_seconds) -> str:
+def _structure(media) -> str:
+    if not any(m.get("role") for m in media):
+        return ""
+    rows = "\n".join(f"- Media {i}: {m['role']}" + (f" | user note: {m['note']}" if m.get("note") else "")
+                     for i, m in enumerate(media, 1))
+    only = ("\n- There is only one part, so it must carry both the hook and the call to action."
+            if len(media) == 1 else "")
+    return f"""
+
+STRUCTURE (overrides the splitting rule)
+- Every media item is EXACTLY ONE scene; never split it. For a video use start_s=0 and end_s=its full length.
+- Each part has one job, and must hand over naturally to the next part:
+{rows}{only}"""
+
+
+def _prompt(language, rate, content_type, tone, brief, image_seconds, structure="") -> str:
     return f"""You are a senior short-form content creator, scriptwriter and video editor.
 Study every numbered media item above, then plan one coherent video.
 
@@ -138,7 +153,7 @@ RULES
 - LENGTH IS CRITICAL. Speech runs at about {rate}. For a video scene the narration must fit in (end_s - start_s - 0.5) seconds. For an image it should take about {image_seconds} seconds.
 - Narration contains spoken words only: no stage directions, emoji, hashtags or markdown.
 - Do not invent prices, discounts, statistics, brand names, medical claims or the identity of people. Use only what is visible or in the brief.
-- flow_prompt: 1-3 sentences giving subject, action, camera movement, lighting and style, for an 8-second clip with no dialogue and no on-screen text.
+- flow_prompt: 1-3 sentences giving subject, action, camera movement, lighting and style, for an 8-second clip with no dialogue and no on-screen text.{structure}
 
 BRIEF FROM THE USER (topic information, may be empty):
 {brief or "(empty)"}"""
@@ -160,7 +175,7 @@ def analyze(client, media: list[dict], *, language, rate, content_type, tone,
                     {"type": "video", "uri": f.uri, "mime_type": "video/mp4"},
                 ]
         blocks.append({"type": "text", "text": _prompt(
-            language, rate, content_type, tone, brief, image_seconds)})
+            language, rate, content_type, tone, brief, image_seconds, _structure(media))})
         say("AI melihat gambar dan menulis naskah")
         res = first_working(TEXT_MODELS, lambda model: client.interactions.create(
             model=model, input=blocks, store=False,
@@ -190,10 +205,10 @@ def normalize(plan: Plan, media: list[dict]) -> tuple[Plan, list[str]]:
             notes.append(f"AI melewatkan {m['name']}; adegan kosong ditambahkan, silakan isi naskahnya.")
             scenes = [Scene(media_index=i, start_s=0, end_s=m["duration"], visual=m["name"],
                             narration="", flow_prompt="")]
-        if m["kind"] == "image":
+        if m["kind"] == "image" or m.get("role"):  # satu bagian = satu adegan
             first = scenes[0]
             first.narration = " ".join(s.narration for s in scenes).strip()
-            first.start_s = first.end_s = 0
+            first.start_s, first.end_s = 0, m["duration"]  # durasi gambar = 0
             out.append(first)
             continue
         dur = m["duration"]
