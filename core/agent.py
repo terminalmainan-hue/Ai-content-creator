@@ -9,7 +9,9 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from . import video
-from .options import TEXT_MODEL
+from .options import TEXT_MODELS
+
+CALL_TIMEOUT = 90   # detik per permintaan ke Gemini
 
 
 class Scene(BaseModel):
@@ -33,24 +35,64 @@ class AgentError(Exception):
 
 
 def make_client(api_key: str) -> genai.Client:
-    return genai.Client(api_key=api_key)
+    # attempts=1: pengulangan diatur sendiri di with_retry, supaya kuota tidak
+    # habis oleh pengulangan tersembunyi.
+    return genai.Client(api_key=api_key, http_options={
+        "timeout": CALL_TIMEOUT * 1000, "retry_options": {"attempts": 1}})
 
 
-def with_retry(fn, tries: int = 4):
-    """Ulangi saat kuota per menit habis atau server sibuk."""
+def _code(e: Exception):
+    return getattr(e, "status_code", None) or getattr(e, "code", None)
+
+
+def _is_timeout(e: Exception) -> bool:
+    return "timeout" in type(e).__name__.lower() or "timed out" in str(e).lower()
+
+
+def explain(e: Exception) -> AgentError:
+    """Ubah galat Google menjadi pesan yang bisa ditindaklanjuti."""
+    if isinstance(e, AgentError):
+        return e
+    code, text = _code(e), str(e)
+    if code in (401, 403) or "API key" in text or "API_KEY" in text:
+        msg = "API key ditolak Google. Periksa GEMINI_API_KEY di Secrets, atau buat kunci baru di AI Studio."
+    elif code == 429:
+        msg = ("Kuota Gemini API habis untuk saat ini. Tunggu beberapa menit (atau sampai besok bila kuota "
+               "harian habis), atau aktifkan penagihan di AI Studio.")
+    elif code == 404:
+        msg = "Model AI tidak tersedia untuk API key ini. Ganti nama model di core/options.py."
+    elif code in (500, 502, 503, 504):
+        msg = "Server Gemini sedang sibuk. Coba lagi beberapa menit lagi."
+    elif _is_timeout(e):
+        msg = "Gemini tidak menjawab tepat waktu. Coba lagi, atau pakai file yang lebih sedikit atau lebih pendek."
+    else:
+        msg = "Permintaan ke Gemini gagal."
+    return AgentError(f"{msg}\n\nRincian: {type(e).__name__} {code or ''} {text[:300]}")
+
+
+def with_retry(fn, tries: int = 2):
+    """Ulangi sekali saat server sibuk; sesudahnya beri pesan yang jelas."""
     for attempt in range(tries):
         try:
             return fn()
         except Exception as e:  # SDK punya beberapa kelas galat berbeda
-            code = getattr(e, "status_code", None) or getattr(e, "code", None)
-            if code in (429, 500, 502, 503, 504) and attempt < tries - 1:
-                time.sleep(4 * 2**attempt + random.random())
+            if _code(e) in (500, 502, 503, 504) and attempt < tries - 1:
+                time.sleep(3 + random.random())
                 continue
-            if code == 429:
-                raise AgentError("Kuota Gemini API habis. Tunggu sebentar atau aktifkan penagihan.") from e
-            if code in (401, 403) or "API key not valid" in str(e):
-                raise AgentError("API key ditolak. Periksa kembali kunci Gemini Anda.") from e
             raise
+
+
+def first_working(models, call, say=lambda t: None):
+    """Coba model utama, lalu cadangan bila kuota habis, sibuk, atau terlalu lama."""
+    for i, model in enumerate(models):
+        try:
+            return with_retry(lambda: call(model))
+        except Exception as e:
+            retryable = _code(e) in (404, 429, 500, 502, 503, 504) or _is_timeout(e)
+            if retryable and i < len(models) - 1:
+                say(f"{model} belum bisa menjawab, beralih ke {models[i + 1]}")
+                continue
+            raise explain(e) from e
 
 
 def _image_block(path: str) -> dict:
@@ -62,10 +104,16 @@ def _image_block(path: str) -> dict:
             "data": base64.b64encode(buf.getvalue()).decode()}
 
 
-def _upload_video(client, path: str):
+def _upload_video(client, path: str, label: str, say):
+    say(f"Mengecilkan {label}")
     proxy = video.make_proxy(path)
-    f = with_retry(lambda: client.files.upload(file=proxy))
-    deadline = time.time() + 300
+    say(f"Mengirim {label} ke Gemini")
+    try:
+        f = with_retry(lambda: client.files.upload(file=proxy))
+    except Exception as e:
+        raise explain(e) from e
+    say(f"Menunggu Gemini memproses {label}")
+    deadline = time.time() + 120
     while f.state and f.state.name == "PROCESSING":
         if time.time() > deadline:
             raise AgentError("Video terlalu lama diproses Google. Coba video lebih pendek.")
@@ -97,7 +145,7 @@ BRIEF FROM THE USER (topic information, may be empty):
 
 
 def analyze(client, media: list[dict], *, language, rate, content_type, tone,
-            brief, image_seconds) -> tuple[Plan, list[str]]:
+            brief, image_seconds, say=lambda t: None) -> tuple[Plan, list[str]]:
     """media: [{"path", "kind": "image"|"video", "name", "duration"}]"""
     blocks, uploads = [], []
     try:
@@ -105,7 +153,7 @@ def analyze(client, media: list[dict], *, language, rate, content_type, tone,
             if m["kind"] == "image":
                 blocks += [{"type": "text", "text": f"Media {i}: image"}, _image_block(m["path"])]
             else:
-                f = _upload_video(client, m["path"])
+                f = _upload_video(client, m["path"], m["name"], say)
                 uploads.append(f)
                 blocks += [
                     {"type": "text", "text": f"Media {i}: video, {m['duration']:.1f} seconds"},
@@ -113,11 +161,13 @@ def analyze(client, media: list[dict], *, language, rate, content_type, tone,
                 ]
         blocks.append({"type": "text", "text": _prompt(
             language, rate, content_type, tone, brief, image_seconds)})
-        res = with_retry(lambda: client.interactions.create(
-            model=TEXT_MODEL, input=blocks, store=False,
+        say("AI melihat gambar dan menulis naskah")
+        res = first_working(TEXT_MODELS, lambda model: client.interactions.create(
+            model=model, input=blocks, store=False,
+            generation_config={"thinking_level": "low"},
             response_format={"type": "text", "mime_type": "application/json",
                              "schema": Plan.model_json_schema()},
-        ))
+        ), say)
         try:
             plan = Plan.model_validate_json(res.output_text or "")
         except ValueError as e:
@@ -169,8 +219,8 @@ def shorten(client, text: str, language: str, keep: float) -> str:
     words = max(3, int(len(text.split()) * keep))
     spaced = len(text.split()) > 3
     limit = f"{words} words" if spaced else f"{max(6, int(len(text) * keep))} characters"
-    res = with_retry(lambda: client.interactions.create(
-        model=TEXT_MODEL, store=False,
+    res = first_working(TEXT_MODELS, lambda model: client.interactions.create(
+        model=model, store=False, generation_config={"thinking_level": "low"},
         input=[{"type": "text", "text":
                 f"Shorten this {language} voice-over to at most {limit}. Keep the key message "
                 f"and natural flow. Reply with the narration only.\n\n{text}"}]))

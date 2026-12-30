@@ -1,6 +1,7 @@
 """Semua pilihan yang tampil di menu. Ubah di sini untuk menambah opsi."""
 
-TEXT_MODEL = "gemini-3.8-flash"
+# Model pertama dipakai dulu; berikutnya cadangan bila sibuk atau kuota habis.
+TEXT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 TTS_MODELS = {
     "Kualitas terbaik": "gemini-3.8-flash-tts",
     "Lebih cepat dan hemat": "gemini-3.8-flash-lite-tts",
