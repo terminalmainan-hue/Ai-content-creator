@@ -89,3 +89,17 @@ TRANSITIONS = {
     "Lewat hitam": "fadeblack",
     "Tanpa transisi": "",
 }
+
+# Pola judul: nama di menu -> (rumus untuk AI, contoh gaya). Contoh hanya ditiru strukturnya.
+AUTO_PATTERN = "Otomatis (campuran pola)"
+TITLE_PATTERNS = {
+    "Review": ("[quality word] + [product] + Review", "Luxury Miniature Model Cars Review"),
+    "Produk spesifik": ("[brand and model] + [detail shown] + [scale or year]", "Nissan X-Trail 2018 Door Quality"),
+    "Larangan + rahasia": ("Never [common action]! + The Secret [group] Know",
+                           "Never Tear a Hot Wheels Car Package! 😱 The Secret Collectors Know 🚗🔥"),
+    "Pertanyaan": ("Is This The Perfect [product]?", "Is This The Perfect Diecast Display?"),
+    "Kontras": ("[striking claim], But There's a Catch", "This Model Car Looks Real, But There’s a Catch"),
+    "Peluncuran": ("[product] is here", "Balkanic Diorama is here 🔥"),
+    "Proses pembuatan": ("My custom [product] build process", "My custom Supra MK4 build process 🏎️💨"),
+    "Kagum": ("WOW! + [quality word] + [product] + [scale]", "WOW! Realistic Modification Mustang GT 1/18 Scale"),
+}
